@@ -1,5 +1,5 @@
-// concord-plugin-vault collects HashiCorp Vault seal status, audit devices, and auth methods.
-package main
+// Package vault collects HashiCorp Vault seal status, audit devices, and auth methods.
+package vault
 
 import (
 	"context"
@@ -36,24 +36,28 @@ const (
 )
 
 var mfaCapableAuthTypes = map[string]bool{
-	"okta":    true,
-	"ldap":    true,
-	"oidc":    true,
-	"saml":    true,
-	"github":  true,
-	"jwt":     true,
-	"radius":  true,
-	"approle": false,
+	"okta":     true,
+	"ldap":     true,
+	"oidc":     true,
+	"saml":     true,
+	"github":   true,
+	"jwt":      true,
+	"radius":   true,
+	"approle":  false,
 	"userpass": false,
 	"token":    false,
 }
 
-type vCollector struct{}
+// Collector implements the Concord SimpleCollector interface for HashiCorp Vault.
+type Collector struct{}
 
-func (vCollector) Source() string  { return source }
-func (vCollector) Version() string { return version }
+// New returns a Vault collector.
+func New() Collector { return Collector{} }
 
-func (vCollector) Probe(ctx context.Context) error {
+func (Collector) Source() string  { return source }
+func (Collector) Version() string { return version }
+
+func (Collector) Probe(ctx context.Context) error {
 	if os.Getenv(envFixture) != "" {
 		return nil
 	}
@@ -67,7 +71,7 @@ func (vCollector) Probe(ctx context.Context) error {
 	return nil
 }
 
-func (vCollector) Handlers() []plugin.TypeHandler {
+func (Collector) Handlers() []plugin.TypeHandler {
 	return []plugin.TypeHandler{
 		{Type: typeSealStatus, Description: "Vault seal status: must be unsealed, initialised, and within the configured min HA threshold", Handle: handleSealStatus},
 		{Type: typeAuditDevices, Description: "Audit devices: at least one must be enabled (none = audit blind)", Handle: handleAuditDevices},
@@ -99,15 +103,15 @@ func handleSealStatus(ctx context.Context, ref plugin.EvidenceRef) (any, error) 
 		Compliant: compliant,
 		Reason:    reason,
 		Detail: map[string]any{
-			"sealed":         s.Sealed,
-			"initialized":    s.Initialized,
-			"threshold":      s.T,
-			"shares":         s.N,
-			"version":        s.Version,
-			"cluster_id":     s.ClusterID,
-			"cluster_name":   s.ClusterName,
-			"recovery_seal":  s.RecoverySeal,
-			"storage_type":   s.StorageType,
+			"sealed":        s.Sealed,
+			"initialized":   s.Initialized,
+			"threshold":     s.T,
+			"shares":        s.N,
+			"version":       s.Version,
+			"cluster_id":    s.ClusterID,
+			"cluster_name":  s.ClusterName,
+			"recovery_seal": s.RecoverySeal,
+			"storage_type":  s.StorageType,
 		},
 	}}
 	return wrap(out, "seal"), nil
@@ -426,12 +430,4 @@ func loadFixture(ref plugin.EvidenceRef) ([]item, error) {
 		return nil, fmt.Errorf("parsing fixture %s: %w", path, err)
 	}
 	return items, nil
-}
-
-func main() {
-	plugin.ServeSimple(vCollector{},
-		plugin.WithDocs("https://github.com/concord-dev/concord-plugin-vault"),
-		plugin.WithOptionalEnv(envAddr, envToken, envNamespace, envFixture),
-		plugin.WithPermissions(plugin.Permissions{Network: []string{"vault-server"}}),
-	)
 }

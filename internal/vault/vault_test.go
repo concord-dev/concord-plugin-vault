@@ -1,4 +1,4 @@
-package main
+package vault
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 )
 
 func TestCapabilities_AdvertisesEveryHandler(t *testing.T) {
-	caps := plugin.NewSimpleAdapter(vCollector{}).Capabilities()
+	caps := plugin.NewSimpleAdapter(Collector{}).Capabilities()
 	assert.Equal(t, "vault", caps.Source)
 	for _, want := range []string{typeSealStatus, typeAuditDevices, typeAuthMethods, typePolicies} {
 		assert.Contains(t, caps.SupportedTypes, want)
@@ -54,7 +54,7 @@ func TestHandleAuditDevices_FlagsEmpty(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(envAddr, srv.URL)
 	t.Setenv(envToken, "tok")
-	out, err := (vCollector{}).Handlers()[1].Handle(context.Background(), plugin.EvidenceRef{Type: typeAuditDevices})
+	out, err := (Collector{}).Handlers()[1].Handle(context.Background(), plugin.EvidenceRef{Type: typeAuditDevices})
 	require.NoError(t, err)
 	devices := out.(map[string]any)["audit_devices"].([]item)
 	require.Len(t, devices, 1)
@@ -66,7 +66,7 @@ func TestHandleAuthMethods_FlagsMFAGap(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"data": map[string]any{
-				"token/": map[string]any{"type": "token"},
+				"token/":   map[string]any{"type": "token"},
 				"approle/": map[string]any{"type": "approle"},
 			},
 		})
@@ -74,7 +74,7 @@ func TestHandleAuthMethods_FlagsMFAGap(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(envAddr, srv.URL)
 	t.Setenv(envToken, "tok")
-	out, err := (vCollector{}).Handlers()[2].Handle(context.Background(), plugin.EvidenceRef{Type: typeAuthMethods})
+	out, err := (Collector{}).Handlers()[2].Handle(context.Background(), plugin.EvidenceRef{Type: typeAuthMethods})
 	require.NoError(t, err)
 	methods := out.(map[string]any)["auth_methods"].([]item)
 	var agg *item
@@ -89,13 +89,13 @@ func TestHandleAuthMethods_FlagsMFAGap(t *testing.T) {
 
 func TestProbe_PassesWithFixtureDir(t *testing.T) {
 	t.Setenv(envFixture, t.TempDir())
-	require.NoError(t, (vCollector{}).Probe(context.Background()))
+	require.NoError(t, (Collector{}).Probe(context.Background()))
 }
 
 func TestLoadFixture_FailsOnMalformedJSON(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "vault_seal_status.json"), []byte("{not json"), 0o644))
 	t.Setenv(envFixture, dir)
-	_, err := (vCollector{}).Handlers()[0].Handle(context.Background(), plugin.EvidenceRef{Type: typeSealStatus})
+	_, err := (Collector{}).Handlers()[0].Handle(context.Background(), plugin.EvidenceRef{Type: typeSealStatus})
 	require.Error(t, err)
 }
